@@ -35,3 +35,6 @@ Use the physical toy controls / Lovense Remote stop controls if needed. The STOP
 
 
 VERSION 0.3: Adds 192x192 and 512x512 PNG app icons and declares them in the manifest to improve Chrome installability. Replace the repository root files with the contents of this ZIP, then wait for GitHub Pages to redeploy.
+
+
+VERSION 0.4: Adds local Lovense Game Mode connection, GetToys discovery, a low-strength 1-5 second vibration test, and STOP. No developer token is embedded. Keep Lovense Remote open with LAN enabled on the same Wi-Fi. Enter the current Local IP shown in Game Mode. Browser CORS/certificate behavior can vary. Commands are sent only after the user taps the brief test button.

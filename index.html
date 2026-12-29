@@ -35,16 +35,29 @@ main{max-width:560px;margin:auto;padding:18px 0 32px}.brand{font-size:12px;lette
   <p class="hint">The first version runs the timer only. Toy controls are not connected yet.</p>
 </div>
 <div class="card">
-  <div class="section">Lovense devices</div>
-  <div class="toyrow"><span>Hush 2</span><span class="pill">Not connected</span></div>
-  <div class="toyrow"><span>Gush 2</span><span class="pill">Not connected</span></div>
-  <p class="hint">Pair both toys in Lovense Remote first. This prototype does not send commands to them.</p>
-  <div class="notice"><b>Connection work still required:</b> Lovense's web integration needs a secure server-side step to protect your developer token. Do not paste your token into this page or share it in chat.</div>
+  <div class="section">Lovense local connection</div>
+  <p class="hint">Keep Lovense Remote open with Game Mode → Enable LAN turned on. Your phone and Remote must stay on the same Wi-Fi.</p>
+  <div class="grid">
+    <div class="field" style="grid-column:1/-1"><label for="lovenseIp">Local IP from Lovense Remote</label><input id="lovenseIp" inputmode="decimal" placeholder="e.g. 192.168.0.11" autocomplete="off"></div>
+    <div class="field"><label for="lovensePort">HTTPS port</label><input id="lovensePort" value="30010" inputmode="numeric"></div>
+    <div class="field"><label for="toyTarget">Control target</label><select id="toyTarget"><option value="all">Both connected toys</option></select></div>
+  </div>
+  <div class="buttons"><button class="btn" id="connectLovense">Connect / Find toys</button><button class="btn secondary" id="refreshToys">Refresh</button></div>
+  <div id="toyList" class="status" aria-live="polite">Not connected yet.</div>
+  <div class="section" style="margin-top:18px">Brief connection test</div>
+  <div class="grid">
+    <div class="field"><label for="testIntensity">Test strength (1–20)</label><input id="testIntensity" type="number" min="1" max="20" value="3"></div>
+    <div class="field"><label for="testDuration">Test duration (seconds)</label><input id="testDuration" type="number" min="1" max="5" value="2"></div>
+  </div>
+  <div class="buttons"><button class="btn" id="testToy" disabled>Send brief test</button><button class="btn stop" id="stopToys" disabled>STOP TOYS</button></div>
+  <div id="lovenseStatus" class="status" aria-live="polite">Toy output is off until you connect and press the test button.</div>
+  <div class="notice" style="margin-top:12px"><b>Safety:</b> Start with low strength and a short test. Keep STOP visible, and stop immediately if anything feels uncomfortable. This build does not use your developer token; local Game Mode control stays on your Wi-Fi.</div>
 </div>
-<div class="footer">Prototype v0.2 · Settings stay on this device · Stop ends the timer immediately</div>
+<div class="footer">Prototype v0.4 · Local Lovense connection test · Stop ends the timer and sends STOP</div>
 </main>
 <script>
 const $=id=>document.getElementById(id);
+let lovenseUrl='', toys={};
 let running=false, startedAt=0, elapsed=0, timer=null, totalSec=900, activeSec=20, pauseSec=35;
 function fmt(s){s=Math.max(0,Math.floor(s));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}
 function settings(){return {total:Math.min(180,Math.max(1,+$('total').value||15))*60,cycles:Math.min(60,Math.max(1,+$('cycles').value||1)),active:Math.min(600,Math.max(2,+$('active').value||20)),pause:Math.min(600,Math.max(2,+$('pause').value||35))}}
@@ -59,20 +72,59 @@ function tick(){
  $('progress').style.width=Math.min(100,elapsed/totalSec*100)+'%';
  if(left<=0){stop('Session complete. Timer stopped.');}
 }
-function stop(message='Stopped.'){
+async function stop(message='Stopped.'){
  running=false;clearInterval(timer);timer=null;$('start').disabled=false;$('stop').disabled=true;
+ if(lovenseUrl) await sendLovense({command:'Function',action:'Stop',timeSec:0,apiVer:1}).catch(()=>{});
  $('phase').textContent=message;$('status').textContent=message;
 }
 $('start').onclick=()=>{
  if(running)return;
  const s=settings();totalSec=s.total;activeSec=s.active;pauseSec=s.pause;elapsed=0;startedAt=Date.now();running=true;
- $('start').disabled=true;$('stop').disabled=false;$('status').textContent='Timer running. Toy output is disabled in this prototype.';
+ $('start').disabled=true;$('stop').disabled=false;$('status').textContent='Timer running. Toy output is only sent by the separate brief test button in this build.';
  tick();timer=setInterval(tick,250);
 };
 $('stop').onclick=()=>stop('Stopped immediately.');
 $('intensity').oninput=()=>$('intensityValue').textContent=$('intensity').value;
 ['total','cycles','active','pause','intensity','pattern'].forEach(id=>$(id).addEventListener('change',()=>{localStorage.setItem('mistressAISettings',JSON.stringify(Object.fromEntries(['total','cycles','active','pause','intensity','pattern'].map(k=>[k,$(k).value]))))}));
 try{const saved=JSON.parse(localStorage.getItem('mistressAISettings')||'{}');Object.entries(saved).forEach(([k,v])=>{if($(k))$(k).value=v});$('intensityValue').textContent=$('intensity').value}catch(e){}
+
+function lovenseDomain(ip){
+ const p=ip.trim().split('.');
+ if(p.length!==4||p.some(x=>!/^\d{1,3}$/.test(x)||+x>255))throw new Error('Enter the four-part Local IP shown in Lovense Remote.');
+ return p.join('-')+'.lovense.club';
+}
+async function sendLovense(payload){
+ if(!lovenseUrl)throw new Error('Connect to Lovense Remote first.');
+ const r=await fetch(lovenseUrl+'/command',{method:'POST',headers:{'Content-Type':'application/json','X-platform':'Mistress AI'},body:JSON.stringify(payload)});
+ if(!r.ok)throw new Error('Lovense request failed: HTTP '+r.status);
+ const d=await r.json();if(d.code&&d.code!==200)throw new Error(d.message||('Lovense error '+d.code));return d;
+}
+function selectedToy(){const v=$('toyTarget').value;return v==='all'?undefined:v;}
+async function findToys(){
+ const ip=$('lovenseIp').value.trim(),port=$('lovensePort').value.trim()||'30010';
+ if(port!=='30010')throw new Error('Use HTTPS port 30010.');
+ lovenseUrl='https://'+lovenseDomain(ip)+':'+port;
+ localStorage.setItem('mistressLovenseIp',ip);
+ const d=await sendLovense({command:'GetToys'});
+ let raw=d?.data?.toys??{};if(typeof raw==='string'){try{raw=JSON.parse(raw)}catch(e){raw={}}}
+ toys=raw||{};const active=Object.entries(toys).filter(([id,t])=>t&&(String(t.status)==='1'));
+ $('toyTarget').innerHTML='<option value="all">Both connected toys</option>';
+ active.forEach(([id,t])=>{const o=document.createElement('option');o.value=id;o.textContent=(t.nickName||t.name||'Lovense toy')+' ('+id.slice(0,6)+')';$('toyTarget').appendChild(o)});
+ $('toyList').textContent=active.length?active.map(([id,t])=>'✓ '+(t.nickName||t.name||'Toy')+' · battery '+(t.battery??'?')+'%').join(' | '):'No active toys returned. Check Lovense Remote.';
+ $('testToy').disabled=!active.length;$('stopToys').disabled=!active.length;return active.length;
+}
+$('connectLovense').onclick=async()=>{ $('lovenseStatus').textContent='Connecting…';try{let n=await findToys();$('lovenseStatus').textContent=n?'Connected. '+n+' toy(s) detected.':'Reached Lovense, but no active toys were listed.'}catch(e){lovenseUrl='';$('lovenseStatus').textContent='Connection error: '+e.message+' Check LAN and the current IP.'}};
+$('refreshToys').onclick=async()=>{try{let n=await findToys();$('lovenseStatus').textContent='Refreshed: '+n+' active toy(s).'}catch(e){$('lovenseStatus').textContent='Refresh failed: '+e.message}};
+$('testToy').onclick=async()=>{
+ const strength=Math.max(1,Math.min(20,Number($('testIntensity').value)||3));
+ const seconds=Math.max(1,Math.min(5,Number($('testDuration').value)||2));
+ $('testToy').disabled=true;
+ try{const p={command:'Function',action:'Vibrate:'+strength,timeSec:seconds,apiVer:1};const id=selectedToy();if(id)p.toy=id;await sendLovense(p);$('lovenseStatus').textContent='Brief test sent: strength '+strength+' for '+seconds+' seconds.'}
+ catch(e){$('lovenseStatus').textContent='Test failed: '+e.message}finally{$('testToy').disabled=false}
+};
+$('stopToys').onclick=async()=>{try{await sendLovense({command:'Function',action:'Stop',timeSec:0,apiVer:1});$('lovenseStatus').textContent='STOP command sent to all toys.'}catch(e){$('lovenseStatus').textContent='STOP error: '+e.message+'. Also stop from Lovense Remote.'}};
+try{$('lovenseIp').value=localStorage.getItem('mistressLovenseIp')||''}catch(e){}
+
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 </script>
 </body></html>
