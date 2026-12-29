@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#160f20">
+<meta name="description" content="Private timed-session controller prototype">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Mistress AI</title>
+<style>
+:root{color-scheme:dark;--bg:#100b17;--panel:#1c1425;--panel2:#261b31;--pink:#f05b9a;--muted:#b9aabd;--line:#3b2b49}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#2b1732 0,#100b17 58%);color:#fff;font:16px system-ui,-apple-system,sans-serif;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom)}
+main{max-width:560px;margin:auto;padding:18px 0 32px}.brand{font-size:12px;letter-spacing:.22em;color:#eaa2c3;text-transform:uppercase}.hero{margin:12px 0 20px}.hero h1{font-size:32px;margin:4px 0}.sub,.hint{color:var(--muted);font-size:13px}.card{background:linear-gradient(145deg,var(--panel),#18111f);border:1px solid var(--line);border-radius:18px;padding:16px;margin:12px 0;box-shadow:0 12px 32px #0004}.section{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#e9a1c2;margin:0 0 12px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.field label{display:block;color:var(--muted);font-size:12px;margin-bottom:6px}.field input,.field select{width:100%;padding:12px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;color:white;font:inherit}.field input[type=range]{padding:0;accent-color:var(--pink)}.timer{text-align:center;padding:20px 0 10px}.time{font-size:54px;font-weight:700;letter-spacing:.04em;font-variant-numeric:tabular-nums}.phase{color:#f1a4c5;font-size:14px}.bar{height:7px;background:#38283f;border-radius:9px;overflow:hidden;margin:14px 0 4px}.bar>div{height:100%;width:0;background:linear-gradient(90deg,#bf4c90,#ff91b9);transition:width .3s}.buttons{display:flex;gap:10px}.btn{border:0;border-radius:12px;padding:14px 16px;font:700 15px system-ui;flex:1;background:var(--pink);color:#220e1b}.btn.secondary{background:#38283f;color:#fff;border:1px solid #594361}.btn.stop{background:#7b263f;color:#fff}.btn:disabled{opacity:.45}.status{font-size:13px;color:var(--muted);margin-top:10px;min-height:18px}.pill{display:inline-block;padding:5px 9px;border:1px solid var(--line);border-radius:99px;color:#d9c6df;font-size:11px}.toyrow{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}.toyrow:last-child{border:0}.notice{background:#30231b;border:1px solid #74502c;color:#f5d9b0;padding:12px;border-radius:12px;font-size:12px;line-height:1.45}.footer{text-align:center;color:#85758e;font-size:11px;margin-top:20px}
+</style>
+</head>
+<body><main>
+<div class="brand">Private session companion</div>
+<header class="hero"><h1>Mistress AI</h1><div class="sub">Your session. Your pace. Your stop button.</div></header>
+<div class="card">
+  <div class="section">Session timer</div>
+  <div class="timer"><div class="time" id="clock">00:00</div><div class="phase" id="phase">Ready when you are</div><div class="bar"><div id="progress"></div></div><div class="hint" id="remaining">Set your routine below</div></div>
+  <div class="buttons"><button class="btn" id="start">Start session</button><button class="btn stop" id="stop" disabled>STOP</button></div>
+  <div class="status" id="status" aria-live="polite"></div>
+</div>
+<div class="card">
+  <div class="section">Routine settings</div>
+  <div class="grid">
+    <div class="field"><label for="total">Total session (minutes)</label><input id="total" type="number" min="1" max="180" value="15"></div>
+    <div class="field"><label for="cycles">Number of cycles</label><input id="cycles" type="number" min="1" max="60" value="6"></div>
+    <div class="field"><label for="active">Active interval (seconds)</label><input id="active" type="number" min="2" max="600" value="20"></div>
+    <div class="field"><label for="pause">Pause interval (seconds)</label><input id="pause" type="number" min="2" max="600" value="35"></div>
+    <div class="field"><label for="intensity">Intensity: <b id="intensityValue">5</b> / 20</label><input id="intensity" type="range" min="1" max="20" value="5"></div>
+    <div class="field"><label for="pattern">Pattern</label><select id="pattern"><option value="steady">Steady</option><option value="pulse">Pulse</option><option value="ramp">Gentle ramp</option></select></div>
+  </div>
+  <p class="hint">The first version runs the timer only. Toy controls are not connected yet.</p>
+</div>
+<div class="card">
+  <div class="section">Lovense devices</div>
+  <div class="toyrow"><span>Hush 2</span><span class="pill">Not connected</span></div>
+  <div class="toyrow"><span>Gush 2</span><span class="pill">Not connected</span></div>
+  <p class="hint">Pair both toys in Lovense Remote first. This prototype does not send commands to them.</p>
+  <div class="notice"><b>Connection work still required:</b> Lovense's web integration needs a secure server-side step to protect your developer token. Do not paste your token into this page or share it in chat.</div>
+</div>
+<div class="footer">Prototype v0.2 · Settings stay on this device · Stop ends the timer immediately</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let running=false, startedAt=0, elapsed=0, timer=null, totalSec=900, activeSec=20, pauseSec=35;
+function fmt(s){s=Math.max(0,Math.floor(s));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}
+function settings(){return {total:Math.min(180,Math.max(1,+$('total').value||15))*60,cycles:Math.min(60,Math.max(1,+$('cycles').value||1)),active:Math.min(600,Math.max(2,+$('active').value||20)),pause:Math.min(600,Math.max(2,+$('pause').value||35))}}
+function tick(){
+ if(!running)return;
+ elapsed=(Date.now()-startedAt)/1000;
+ const left=Math.max(0,totalSec-elapsed), cycleLen=activeSec+pauseSec, phasePos=elapsed%cycleLen;
+ const inActive=phasePos<activeSec;
+ $('clock').textContent=fmt(left);
+ $('phase').textContent=left<=0?'Session complete':(inActive?'Active interval':'Rest interval');
+ $('remaining').textContent=left>0?`${Math.max(0,Math.ceil(totalSec-elapsed))} seconds remaining`:'Finished';
+ $('progress').style.width=Math.min(100,elapsed/totalSec*100)+'%';
+ if(left<=0){stop('Session complete. Timer stopped.');}
+}
+function stop(message='Stopped.'){
+ running=false;clearInterval(timer);timer=null;$('start').disabled=false;$('stop').disabled=true;
+ $('phase').textContent=message;$('status').textContent=message;
+}
+$('start').onclick=()=>{
+ if(running)return;
+ const s=settings();totalSec=s.total;activeSec=s.active;pauseSec=s.pause;elapsed=0;startedAt=Date.now();running=true;
+ $('start').disabled=true;$('stop').disabled=false;$('status').textContent='Timer running. Toy output is disabled in this prototype.';
+ tick();timer=setInterval(tick,250);
+};
+$('stop').onclick=()=>stop('Stopped immediately.');
+$('intensity').oninput=()=>$('intensityValue').textContent=$('intensity').value;
+['total','cycles','active','pause','intensity','pattern'].forEach(id=>$(id).addEventListener('change',()=>{localStorage.setItem('mistressAISettings',JSON.stringify(Object.fromEntries(['total','cycles','active','pause','intensity','pattern'].map(k=>[k,$(k).value]))))}));
+try{const saved=JSON.parse(localStorage.getItem('mistressAISettings')||'{}');Object.entries(saved).forEach(([k,v])=>{if($(k))$(k).value=v});$('intensityValue').textContent=$('intensity').value}catch(e){}
+if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+</script>
+</body></html>
