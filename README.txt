@@ -32,3 +32,6 @@ https://developer.lovense.com/docs/native-sdks/android-native-sdk
 
 SAFETY
 Use the physical toy controls / Lovense Remote stop controls if needed. The STOP button in this prototype stops only the timer because toy control is not integrated yet.
+
+
+VERSION 0.3: Adds 192x192 and 512x512 PNG app icons and declares them in the manifest to improve Chrome installability. Replace the repository root files with the contents of this ZIP, then wait for GitHub Pages to redeploy.
